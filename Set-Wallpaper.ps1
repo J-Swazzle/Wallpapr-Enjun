@@ -387,15 +387,17 @@ function Convert-StoredPaths {
     )
 
     $seenLower = New-Object System.Collections.Generic.HashSet[string]
-    $out = @()
+    $out = New-Object System.Collections.Generic.List[object]   # List.Add is O(1)
+
     foreach ($p in @($Stored)) {
         if ([string]::IsNullOrWhiteSpace([string]$p)) { continue }
         $lower = ([string]$p).ToLowerInvariant()
         if ($FileByLower.ContainsKey($lower) -and $seenLower.Add($lower)) {
-            $out += $FileByLower[$lower]
+            $out.Add($FileByLower[$lower])
         }
     }
-    return $out
+
+    return $out.ToArray()
 }
 
 # ---------------------------------------------------------------------------
@@ -428,9 +430,13 @@ for ($i = 0; $i -lt $configured; $i++) {
 foreach ($key in $groups.Keys) {
     $folder = $folderPaths[$key]
 
-    $folderFiles[$key] = @(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue |
-        Where-Object { $exts -contains $_.Extension.ToLowerInvariant() } |
-        Sort-Object Name)
+    # Sorting is only needed for -Sequential; the deck is shuffled anyway,
+    # so skip the O(n log n) sort in the default mode.
+    $files = @(Get-ChildItem -LiteralPath $folder -File -ErrorAction SilentlyContinue |
+        Where-Object { $exts -contains $_.Extension.ToLowerInvariant() })
+    if ($Sequential) { $files = @($files | Sort-Object Name) }
+
+    $folderFiles[$key] = $files
 }
 
 # In sequential mode, monitors sharing a folder advance together.
